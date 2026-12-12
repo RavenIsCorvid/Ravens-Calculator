@@ -4,10 +4,6 @@ from typing import Any, ClassVar
 """
 The Minimum Binding Power Is 0.
 No Operators Can Have The Same Binding Power.
-Lexer doesn't support multi-digit numbers yet
-Lexer doesn't support unary operators such as -5, -2 yet
-Parser doesn't support parentheses
-Lexer doesn't support decimals
 """
 
 
