@@ -14,23 +14,6 @@
 - Single number input or equation with no usable content handling
 
 ---
-
-### Functions of Format_equation
-- Clean and format the input string to feed into Lexer (e.g., cleaning spaces and '\n', adding boundary operator)
-- Handle empty equations, i.e., no usable characters left after cleaning
-- Validate parentheses, i.e., checking if parentheses are complete
-- Handle empty parentheses, i.e, '()'
-
-### Functions of Lexer
-- Process the formatted string into a token list to feed into Parser
-- Handle incorrect format (e.g., two Atom object(number) right next to each other in the token list produced by Lexer)
-- Handle unknown characters, i.e, characters that are not numbers or not in 'operator_table'
-
-### Functions of Parser
-- Process the tokens produced by Lexer into a tree data structure
-- Calculate and return the value of the tree structure
-
----
 # Milestone 1
 ### Day 4
 ### Commit: Revamped the entire system to fix...
