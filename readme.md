@@ -1,3 +1,7 @@
+**[📖 Read my Journal](./Journal.md)**
+
+---
+
 # To add/fix:
 - Doesn't work with spaces✅
 - Works only left to right✅
