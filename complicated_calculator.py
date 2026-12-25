@@ -9,8 +9,10 @@ No Operators Can Have The Same Binding Power.
 
 @dataclass
 class Atom:
-    def __init__(self, value) -> None:
-        self.value = int(value)
+    value: Any
+
+    def __post_init__(self) -> None:
+        self.value = int(self.value)
 
     def calculate_tree(self):
         return self.value
@@ -23,9 +25,20 @@ class Operator:
     right_bp: float | int
 
 
-@dataclass
 class Bracket:
-    value: str
+    counter: int = 0
+    highest:  int
+
+    def __init__(self, value: str) -> None:
+        self.value = value
+        self.left_bp: float | int = 2
+        self.right_bp: float | int = 2
+        self.depth = 0
+
+        if self.value in EquationEngine.bracket_pairs:
+            Bracket.counter += 1
+            self.depth: int = Bracket.counter
+            Bracket.highest = max(Bracket.highest, self.depth)
 
 
 @dataclass
@@ -52,30 +65,30 @@ class HalfOperation:
         else:
             if self.left is None:
                 self.left_bp = self.operator.left_bp
-                self.right_bp = 0.1
+                self.right_bp = 1
             elif self.right is None:
                 self.right_bp = self.operator.right_bp
-                self.left_bp = 0.1
+                self.left_bp = 1
 
 
 class EquationEngine:
     BOUNDARY_OPERATOR = "`"
     operator_table: ClassVar = {
         "+": {
-            "left_bp": 1,
-            "right_bp": 1.1
+            "left_bp": 10,
+            "right_bp": 11
         },
         "-": {
-            "left_bp": 1,
-            "right_bp": 1.1
+            "left_bp": 10,
+            "right_bp": 11
         },
         "*": {
-            "left_bp": 2,
-            "right_bp": 2.1
+            "left_bp": 20,
+            "right_bp": 21
         },
         "/": {
-            "left_bp": 2,
-            "right_bp": 2.1
+            "left_bp": 20,
+            "right_bp": 21
         },
         BOUNDARY_OPERATOR: {  # end-of-file operator
             "left_bp": 0,
@@ -147,9 +160,9 @@ class EquationEngine:
                     bracket_stack.pop()
         return len(bracket_stack) == 0
 
-    @staticmethod
-    def clean_empty_brackets(string: str) -> str:
-        closers = {")": "(", "}": "{", "]": "["}
+    @classmethod
+    def clean_empty_brackets(cls, string: str) -> str:
+        closers = {v: k for k, v in cls.bracket_pairs.items()}
         output = []
 
         for char in string:
@@ -168,66 +181,106 @@ class EquationEngine:
         """
         - Processes the formatted string into a token list to feed into Parser
         - Handles unknown characters, i.e, characters that are not numbers or not in 'operator_table'
+        - Handles implicit multiplication, e.g., 2(1+2), (1+2)2
+        - Handles incorrect syntax (e.g., two Atom object(number) right next to each other in the token list produced by Lexer)
         """
         tokens = []
 
         for i in equation:
             if i.isdigit():
+                if tokens and isinstance(tokens[-1], Bracket) and tokens[-1].value == ")":
+                    tokens.append(Operator("*", cls.operator_table["*"]["left_bp"], cls.operator_table["*"]["right_bp"]))
                 tokens.append(Atom(i))
             elif i in cls.operator_table:
                 tokens.append(Operator(i, cls.operator_table[i]["left_bp"], cls.operator_table[i]["right_bp"]))
             elif i in cls.bracket_pairs or i in cls.bracket_pairs.values():
+                if tokens and isinstance(tokens[-1], Atom) and i == "(": # For implicit multiplication
+                    tokens.append(Operator("*", cls.operator_table["*"]["left_bp"], cls.operator_table["*"]["right_bp"]))
                 tokens.append(Bracket(i))
             else:
                 raise ValueError("Unknown character")
 
+        # VALIDATION
+        i = 0
+        while i < (len(tokens) - 1): # -1 to skip over the boundary operator at the end
+            if isinstance(tokens[i], Operator):
+                if (i > 0 and
+                     (not isinstance(tokens[i - 1], (Atom, Bracket)) or
+                     not isinstance(tokens[i + 1], (Atom, Bracket)))):
+                    raise TypeError("Incorrect syntax")
+            elif isinstance(tokens[i], Atom):  # noqa: SIM102
+                if (((isinstance(tokens[i - 1], Bracket) and tokens[i - 1].value not in cls.bracket_pairs)
+                     or not isinstance(tokens[i - 1], (Operator, Bracket))) or 
+                     ((isinstance(tokens[i + 1], Bracket) and tokens[i + 1].value not in cls.bracket_pairs.values)
+                     or not isinstance(tokens[i + 1], (Operator, Bracket)))):
+                    raise TypeError("Incorrect syntax")
+            
+            i += 1
         return tokens
 
-    @staticmethod
-    def parser(token_list: list) -> list:
+    @classmethod
+    def parser(cls, token_list: list) -> list:
         """
         - Processes the tokens produced by Lexer into a tree data structure
         - Calculates and return the value of the tree structure
-        - Handles incorrect format (e.g., two Atom object(number) right next to each other in the token list produced by Lexer)
         """
-        result = token_list.copy()
+        result = []
         i = 0
+
+        if len(token_list) == 3 and isinstance(token_list[1], Atom):
+            result = token_list
+            return result
         
-        while i < len(result):
-            if isinstance(result[i], Operator):
-                i += 1
-                continue
-            elif isinstance(result[i], (Atom, Operation)):
-                if not (isinstance(result[i - 1], (Operator, HalfOperation)) 
-                        and isinstance(result[i + 1], (Operator, HalfOperation))):
-                    raise TypeError("|Operator| |Atom| |Operator| rule broken")
-                else:
-                    if result[i - 1].right_bp > result[i + 1].left_bp:
-                        if isinstance(result[i - 1], Operator):
-                            result[i-1 : i+1] = [HalfOperation(result[i - 1], right=result[i])]
-                        elif isinstance(result[i - 1], HalfOperation):
-                            result[i-1 : i+1] = [Operation(result[i - 1].operator, result[i - 1].left, result[i])]
+        while i < len(token_list):
+            if isinstance(token_list[i], (Operator, HalfOperation)):
+                result.append(token_list[i])
+            elif isinstance(token_list[i], (Atom, Operation)):
+                    if result[-1].right_bp > token_list[i + 1].left_bp:
+                        if isinstance(result[-1], Operator):
+                            temp = result.pop()
+                            result.append(HalfOperation(temp, right=token_list[i]))
+                        elif isinstance(result[-1], HalfOperation):
+                            temp = result.pop()
+                            result.append(Operation(temp.operator, temp.left, token_list[i]))
                         else:
                             raise TypeError("Something seems to be bugged")
-                        
-                        i -= 1  # To account for index shift
-                    elif result[i + 1].left_bp > result[i - 1].right_bp:
-                        if isinstance(result[i + 1], Operator):
-                            result[i : i+2] = [HalfOperation(result[i + 1], left=result[i])]
-                        elif isinstance(result[i + 1], HalfOperation):
-                            result[i : i+2] = [Operation(result[i + 1].operator, result[i], result[i + 1].right)]
+                    elif token_list[i + 1].left_bp > result[-1].right_bp:
+                        if isinstance(token_list[i + 1], Operator):
+                            result.append(HalfOperation(token_list[i + 1], left=token_list[i]))
+                            i += 1
+                        elif isinstance(token_list[i + 1], HalfOperation):
+                            result.append(Operation(token_list[i + 1].operator, token_list[i], token_list[i + 1].right))
+                            i += 1
                         else:
                             raise TypeError("Something seems to be bugged")
                     else:
                         raise ValueError("Equivalent Binding Powers")
+            # elif isinstance(token_list[i], Bracket):
+            #     if token_list[i].depth == Bracket.highest:
+            #         content = []
+            #         j = 0
+            #         while token_list[i + j] != cls.bracket_pairs[token_list[i]]:
+            #             content.append(token_list[i])
+            #             j += 1
+
+            #         i += j
+            #         temp = Operator(cls.BOUNDARY_OPERATOR, cls.operator_table[cls.BOUNDARY_OPERATOR]["left_bp"], cls.operator_table[cls.BOUNDARY_OPERATOR]["right_bp"])
+            #         content.insert(0, temp)
+            #         content.append(temp)
+
+            #         while not (len(content) == 3 and isinstance(content[1], (Operation, Atom))):
+            #             content = cls.parser(content)
+            #         result.append(content[1])
+            #         # Bracket.highest -= 1
+            #     else:
+            #         result.append(token_list[i])
             i += 1
         return result
-
     @classmethod
     def evaluate(cls, equation: str) -> int | float:
         token_list = cls.lexer(cls.format_equation(equation))
 
-        while not (len(token_list) == 3 and isinstance(token_list[1], Operation)):
+        while not (len(token_list) == 3 and isinstance(token_list[1], (Operation, Atom))):
             token_list = cls.parser(token_list)
 
         result = token_list[1].calculate_tree()

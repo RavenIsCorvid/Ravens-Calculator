@@ -3,15 +3,17 @@
 ---
 
 # To add/fix:
-- Doesn't work with spaces✅
-- Works only left to right✅
+- Supports input with spaces ✅
+- Supports operator precedence ✅
+- Supports implicit multiplication: 2(1+2), (1+2)2, etc... ✅
 - Doesn't work with brackets
 - Exponents
 - Doesn't work with unary operators like -5
 - No decimal numbers support
-- No support for non-leading decimals e.g .5, .25
+- No support for non-leading decimals: .5, .25, etc...
 - Support for multi-digit number
-- Single number input or equation with no usable content handling
+- Single number input ✅
+- Equation with no usable content handling ✅
 
 ---
 # Milestone 1
