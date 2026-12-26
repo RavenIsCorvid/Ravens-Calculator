@@ -6,7 +6,7 @@
 - Supports input with spaces ✅
 - Supports operator precedence ✅
 - Supports implicit multiplication: 2(1+2), (1+2)2, etc... ✅
-- Doesn't work with brackets
+- Supports brackets ✅
 - Exponents
 - Doesn't work with unary operators like -5
 - No decimal numbers support

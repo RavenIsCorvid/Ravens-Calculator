@@ -1,3 +1,4 @@
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
@@ -26,21 +27,23 @@ class Operator:
 
 
 class Bracket:
-    counter: int = 0
-    highest:  int
+    depths_collection: ClassVar = Counter()
+    highest = 0
 
-    def __init__(self, value: str) -> None:
+    def __init__(self, value: str, depth: int) -> None:
         self.value = value
-        self.left_bp: float | int = 2
-        self.right_bp: float | int = 2
-        self.depth = 0
+        self.depth = depth
+        self.left_bp = 2
+        self.right_bp = 2
+        if self.depth != -1:
+            Bracket.depths_collection[self.depth] += 1
+        Bracket.update_highest()
+        
+    @classmethod
+    def update_highest(cls):
+        cls.highest = max(cls.depths_collection, default=0)
 
-        if self.value in EquationEngine.bracket_pairs:
-            Bracket.counter += 1
-            self.depth: int = Bracket.counter
-            Bracket.highest = max(Bracket.highest, self.depth)
-
-
+    
 @dataclass
 class Operation:
     operator: Operator
@@ -185,18 +188,34 @@ class EquationEngine:
         - Handles incorrect syntax (e.g., two Atom object(number) right next to each other in the token list produced by Lexer)
         """
         tokens = []
+        d = 1
+        bracket_switch = False # Whether an encounter with a closer bracket is expected or not
+        consecutive_closer_count = 0 # The number of closer brackets side by side
 
         for i in equation:
             if i.isdigit():
                 if tokens and isinstance(tokens[-1], Bracket) and tokens[-1].value == ")":
                     tokens.append(Operator("*", cls.operator_table["*"]["left_bp"], cls.operator_table["*"]["right_bp"]))
                 tokens.append(Atom(i))
+                consecutive_closer_count = 0
             elif i in cls.operator_table:
                 tokens.append(Operator(i, cls.operator_table[i]["left_bp"], cls.operator_table[i]["right_bp"]))
-            elif i in cls.bracket_pairs or i in cls.bracket_pairs.values():
-                if tokens and isinstance(tokens[-1], Atom) and i == "(": # For implicit multiplication
+                consecutive_closer_count = 0
+            elif i in cls.bracket_pairs:
+                if tokens and isinstance(tokens[-1], Atom): # For implicit multiplication
                     tokens.append(Operator("*", cls.operator_table["*"]["left_bp"], cls.operator_table["*"]["right_bp"]))
-                tokens.append(Bracket(i))
+
+                if bracket_switch:
+                    d += 1
+                tokens.append(Bracket(i, d))
+                bracket_switch = True
+                consecutive_closer_count = 0
+            elif i in cls.bracket_pairs.values():
+                tokens.append(Bracket(i, -1))
+                bracket_switch = False
+                consecutive_closer_count += 1
+                if d == consecutive_closer_count:
+                    d = 1
             else:
                 raise ValueError("Unknown character")
 
@@ -205,14 +224,16 @@ class EquationEngine:
         while i < (len(tokens) - 1): # -1 to skip over the boundary operator at the end
             if isinstance(tokens[i], Operator):
                 if (i > 0 and
-                     (not isinstance(tokens[i - 1], (Atom, Bracket)) or
-                     not isinstance(tokens[i + 1], (Atom, Bracket)))):
+                     ((isinstance(tokens[i - 1], Bracket) and tokens[i - 1].value not in cls.bracket_pairs.values())
+                     or not isinstance(tokens[i - 1], (Atom, Bracket)) or 
+                     (isinstance(tokens[i + 1], Bracket) and tokens[i + 1].value not in cls.bracket_pairs)
+                     or not isinstance(tokens[i + 1], (Atom, Bracket)))):
                     raise TypeError("Incorrect syntax")
             elif isinstance(tokens[i], Atom):  # noqa: SIM102
-                if (((isinstance(tokens[i - 1], Bracket) and tokens[i - 1].value not in cls.bracket_pairs)
-                     or not isinstance(tokens[i - 1], (Operator, Bracket))) or 
-                     ((isinstance(tokens[i + 1], Bracket) and tokens[i + 1].value not in cls.bracket_pairs.values)
-                     or not isinstance(tokens[i + 1], (Operator, Bracket)))):
+                if ((isinstance(tokens[i - 1], Bracket) and tokens[i - 1].value not in cls.bracket_pairs)
+                     or not isinstance(tokens[i - 1], (Operator, Bracket)) or 
+                     (isinstance(tokens[i + 1], Bracket) and tokens[i + 1].value not in cls.bracket_pairs.values())
+                     or not isinstance(tokens[i + 1], (Operator, Bracket))):
                     raise TypeError("Incorrect syntax")
             
             i += 1
@@ -255,25 +276,31 @@ class EquationEngine:
                             raise TypeError("Something seems to be bugged")
                     else:
                         raise ValueError("Equivalent Binding Powers")
-            # elif isinstance(token_list[i], Bracket):
-            #     if token_list[i].depth == Bracket.highest:
-            #         content = []
-            #         j = 0
-            #         while token_list[i + j] != cls.bracket_pairs[token_list[i]]:
-            #             content.append(token_list[i])
-            #             j += 1
+            elif isinstance(token_list[i], Bracket):
+                if token_list[i].depth == Bracket.highest:
+                    content = []
+                    j = 1
+                    while not isinstance(token_list[i + j], Bracket):
+                        content.append(token_list[i + j])
+                        j += 1
 
-            #         i += j
-            #         temp = Operator(cls.BOUNDARY_OPERATOR, cls.operator_table[cls.BOUNDARY_OPERATOR]["left_bp"], cls.operator_table[cls.BOUNDARY_OPERATOR]["right_bp"])
-            #         content.insert(0, temp)
-            #         content.append(temp)
+                    temp = Operator(cls.BOUNDARY_OPERATOR, cls.operator_table[cls.BOUNDARY_OPERATOR]["left_bp"], cls.operator_table[cls.BOUNDARY_OPERATOR]["right_bp"])
+                    content.insert(0, temp)
+                    content.append(temp)
 
-            #         while not (len(content) == 3 and isinstance(content[1], (Operation, Atom))):
-            #             content = cls.parser(content)
-            #         result.append(content[1])
-            #         # Bracket.highest -= 1
-            #     else:
-            #         result.append(token_list[i])
+                    while not (len(content) == 3 and isinstance(content[1], (Operation, Atom))):
+                        content = cls.parser(content)
+                    result.append(content[1])
+
+                    if Bracket.depths_collection[token_list[i].depth] <= 1:
+                        Bracket.depths_collection.pop(token_list[i].depth, None)
+                    else:
+                        Bracket.depths_collection[token_list[i].depth] -= 1
+                    Bracket.update_highest()
+
+                    i += j
+                else:
+                    result.append(token_list[i])
             i += 1
         return result
     @classmethod
