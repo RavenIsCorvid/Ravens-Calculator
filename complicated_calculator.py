@@ -1,3 +1,4 @@
+import math
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any, ClassVar
@@ -93,6 +94,14 @@ class EquationEngine:
             "left_bp": 20,
             "right_bp": 21
         },
+        "^": {
+            "left_bp": 30,
+            "right_bp": 31
+        },
+        "**": {
+            "left_bp": 30,
+            "right_bp": 31
+        },
         BOUNDARY_OPERATOR: {  # end-of-file operator
             "left_bp": 0,
             "right_bp": 0
@@ -146,6 +155,8 @@ class EquationEngine:
                     return num_one / num_two
                 else:
                     raise ValueError("Division By Zero")
+            case "^" | "**":
+                return math.pow(num_one, num_two)
             case _:
                 raise ValueError("Unsupported Operator")
 

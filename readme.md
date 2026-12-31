@@ -7,7 +7,7 @@
 - Supports operator precedence ✅
 - Supports implicit multiplication: 2(1+2), (1+2)2, etc... ✅
 - Supports brackets ✅
-- Exponents
+- Supports Exponents; both '^' and '**' works ✅
 - Doesn't work with unary operators like -5
 - No decimal numbers support
 - No support for non-leading decimals: .5, .25, etc...
