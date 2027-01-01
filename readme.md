@@ -8,10 +8,10 @@
 - Supports implicit multiplication: 2(1+2), (1+2)2, etc... ✅
 - Supports brackets ✅
 - Supports Exponents; both '^' and '**' works ✅
-- Doesn't work with unary operators like -5
-- No decimal numbers support
-- No support for non-leading decimals: .5, .25, etc...
-- Support for multi-digit number
+- Doesn't work with unary operators like -5 🚧
+- Supports decimal numbers✅
+- Supports non-leading decimals: .5, .25, etc... ✅
+- Supports multi-digit number ✅
 - Single number input ✅
 - Equation with no usable content handling ✅
 

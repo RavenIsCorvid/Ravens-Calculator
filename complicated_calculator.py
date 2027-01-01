@@ -11,13 +11,10 @@ No Operators Can Have The Same Binding Power.
 
 @dataclass
 class Atom:
-    value: Any
-
-    def __post_init__(self) -> None:
-        self.value = int(self.value)
+    value: str
 
     def calculate_tree(self):
-        return self.value
+        return float(self.value)
 
 
 @dataclass
@@ -76,7 +73,10 @@ class HalfOperation:
 
 
 class EquationEngine:
-    BOUNDARY_OPERATOR = "`"
+    BOUNDARY_OPERATOR = "`" # Cannot be '.' character
+    if BOUNDARY_OPERATOR == ".":
+        raise ValueError("BOUNDARY_OPERATOR cannot be '.' character")
+    
     operator_table: ClassVar = {
         "+": {
             "left_bp": 10,
@@ -94,13 +94,14 @@ class EquationEngine:
             "left_bp": 20,
             "right_bp": 21
         },
+        # The left_bp of exponent operator > right_bp because it's right-associative as opposed to others
         "^": {
-            "left_bp": 30,
-            "right_bp": 31
+            "left_bp": 31,
+            "right_bp": 30
         },
         "**": {
-            "left_bp": 30,
-            "right_bp": 31
+            "left_bp": 31,
+            "right_bp": 30
         },
         BOUNDARY_OPERATOR: {  # end-of-file operator
             "left_bp": 0,
@@ -132,7 +133,7 @@ class EquationEngine:
         if cls.validate_brackets(formatted):
             formatted = cls.clean_empty_brackets(formatted)
         else:
-            raise ValueError("Incomplete Parentheses")
+            raise TypeError("Incomplete Parentheses")
         
         if formatted:
             formatted = cls.BOUNDARY_OPERATOR + formatted + cls.BOUNDARY_OPERATOR
@@ -142,7 +143,7 @@ class EquationEngine:
         return formatted
     
     @staticmethod
-    def calculate(num_one: int, num_two: int, operator_: str) -> int | float:
+    def calculate(num_one: float, num_two: float, operator_: str) -> int | float:
         match operator_:
             case "+":
                 return num_one + num_two
@@ -204,8 +205,8 @@ class EquationEngine:
         consecutive_closer_count = 0 # The number of closer brackets side by side
 
         for i in equation:
-            if i.isdigit():
-                if tokens and isinstance(tokens[-1], Bracket) and tokens[-1].value == ")":
+            if i.isdigit() or i == ".":
+                if tokens and isinstance(tokens[-1], Bracket) and tokens[-1].value == ")": # For implicit multiplication
                     tokens.append(Operator("*", cls.operator_table["*"]["left_bp"], cls.operator_table["*"]["right_bp"]))
                 tokens.append(Atom(i))
                 consecutive_closer_count = 0
@@ -230,25 +231,33 @@ class EquationEngine:
             else:
                 raise ValueError("Unknown character")
 
-        # VALIDATION
+        # VALIDATION + ATOM FUSION(for multi-digit numbers)
+        result = []
         i = 0
-        while i < (len(tokens) - 1): # -1 to skip over the boundary operator at the end
+        while i < len(tokens):
             if isinstance(tokens[i], Operator):
-                if (i > 0 and
-                     ((isinstance(tokens[i - 1], Bracket) and tokens[i - 1].value not in cls.bracket_pairs.values())
-                     or not isinstance(tokens[i - 1], (Atom, Bracket)) or 
+                if ((i > 0 and i != len(tokens) - 1) and
+                     ((isinstance(result[-1], Bracket) and result[-1].value not in cls.bracket_pairs.values())
+                     or not isinstance(result[-1], (Atom, Bracket)) or 
                      (isinstance(tokens[i + 1], Bracket) and tokens[i + 1].value not in cls.bracket_pairs)
                      or not isinstance(tokens[i + 1], (Atom, Bracket)))):
                     raise TypeError("Incorrect syntax")
-            elif isinstance(tokens[i], Atom):  # noqa: SIM102
-                if ((isinstance(tokens[i - 1], Bracket) and tokens[i - 1].value not in cls.bracket_pairs)
-                     or not isinstance(tokens[i - 1], (Operator, Bracket)) or 
+                result.append(tokens[i])
+            elif isinstance(tokens[i], Atom):
+                if ((i > 0 and i != len(tokens) - 1) and 
+                     ((isinstance(tokens[i - 1], Bracket) and tokens[i - 1].value not in cls.bracket_pairs)
+                     or not isinstance(tokens[i - 1], (Operator, Bracket, Atom)) or 
                      (isinstance(tokens[i + 1], Bracket) and tokens[i + 1].value not in cls.bracket_pairs.values())
-                     or not isinstance(tokens[i + 1], (Operator, Bracket))):
+                     or not isinstance(tokens[i + 1], (Operator, Bracket, Atom)))):
                     raise TypeError("Incorrect syntax")
-            
+                elif isinstance(result[-1], Atom):
+                    result.append(Atom(result.pop().value + tokens[i].value))
+                else:
+                    result.append(tokens[i])
+            elif isinstance(tokens[i], Bracket):
+                result.append(tokens[i])
             i += 1
-        return tokens
+        return result
 
     @classmethod
     def parser(cls, token_list: list) -> list:
